@@ -871,6 +871,10 @@ export type Database = {
         }
         Returns: Json
       }
+      super_admin_promote_user: {
+        Args: { p_email: string; p_role: string }
+        Returns: Json
+      }
       update_frozen_balance: {
         Args: { p_action: string; p_amount: number; p_user_id: string }
         Returns: undefined
