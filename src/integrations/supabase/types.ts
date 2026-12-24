@@ -26,6 +26,7 @@ export type Database = {
           used_at: string | null
           used_by: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -62,6 +63,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -103,6 +105,7 @@ export type Database = {
           symbol: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           closed_at?: string
           created_at?: string
@@ -149,6 +152,7 @@ export type Database = {
           replied_at: string | null
           subject: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -189,6 +193,7 @@ export type Database = {
           user_id: string
           wallet_address: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           amount: number
@@ -233,6 +238,7 @@ export type Database = {
           updated_at: string
           wallet_address: string
         }
+        ComputedFields: never
         Insert: {
           coin: string
           created_at?: string
@@ -271,6 +277,7 @@ export type Database = {
           updated_at: string | null
           used_by: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_name?: string | null
           code: string
@@ -308,6 +315,7 @@ export type Database = {
           reply_to_contact_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -352,6 +360,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entry_price: number
@@ -418,6 +427,7 @@ export type Database = {
           username: string | null
           wallet_address: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -482,6 +492,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           code: string
@@ -514,6 +525,7 @@ export type Database = {
           min_stake: number
           profit_rate: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -557,6 +569,7 @@ export type Database = {
           trading_pair: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -629,6 +642,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           amount: number
@@ -685,6 +699,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number | null
           created_at?: string
@@ -721,6 +736,7 @@ export type Database = {
           type: string
           verified: boolean | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number | null
           code: string
@@ -757,6 +773,7 @@ export type Database = {
           user_id: string
           withdraw_code: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           amount: number
@@ -791,7 +808,7 @@ export type Database = {
         Returns: string
       }
       admin_overview_stats: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           pending_withdrawals: number
           total_balance: number
@@ -817,18 +834,27 @@ export type Database = {
         Args: { p_amount: number; p_user_id: string }
         Returns: string
       }
-      execute_pending_trades: { Args: never; Returns: undefined }
-      generate_invite_code: { Args: never; Returns: string }
-      generate_recharge_code: { Args: never; Returns: string }
+      execute_pending_trades: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      generate_invite_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      generate_recharge_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_admin_assigned_users: {
         Args: { p_admin_user_id: string }
         Returns: {
           user_id: string
         }[]
       }
-      is_admin: { Args: never; Returns: boolean }
-      is_any_admin: { Args: never; Returns: boolean }
-      is_super_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_any_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       redeem_recharge_code: {
         Args: { p_code: string; p_user_id: string }
         Returns: {
