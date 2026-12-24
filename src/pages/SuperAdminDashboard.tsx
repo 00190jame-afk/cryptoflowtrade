@@ -17,9 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
   Users, TrendingUp, Ticket, CreditCard, ArrowDownToLine,
   MessageSquare, LogOut, RefreshCw, Plus, Send, Check, X,
-  DollarSign, Shield, Settings, BarChart3, Home,
+  DollarSign, Shield, Settings, BarChart3, Home, UserPlus,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { WalletManagerTab } from "@/components/deposit/WalletManagerTab";
@@ -44,6 +47,10 @@ const SuperAdminDashboard = () => {
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [adminInviteCodes, setAdminInviteCodes] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [promoteAdminOpen, setPromoteAdminOpen] = useState(false);
+  const [promoteAdminEmail, setPromoteAdminEmail] = useState("");
+  const [promoteAdminRole, setPromoteAdminRole] = useState<"admin" | "super_admin">("admin");
+  const [promotingAdmin, setPromotingAdmin] = useState(false);
 
   // Dialogs
   const [editingUser, setEditingUser] = useState<any>(null);
@@ -229,6 +236,43 @@ const SuperAdminDashboard = () => {
     } catch (err: any) {
       setAdmins(prev);
       toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handlePromoteUser = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const email = promoteAdminEmail.trim();
+    if (!email) return;
+
+    setPromotingAdmin(true);
+    try {
+      const { data, error } = await supabase.rpc("super_admin_promote_user", {
+        p_email: email,
+        p_role: promoteAdminRole,
+      });
+      if (error) throw error;
+
+      const result = data as {
+        success?: boolean;
+        email?: string;
+        role?: string;
+        already_admin?: boolean;
+        invite_code?: string;
+      };
+      if (!result?.success) throw new Error("Admin access could not be updated.");
+
+      toast({
+        title: result.already_admin ? "Admin access updated" : "Admin account created",
+        description: `${result.email || email} is now an active ${result.role?.replace("_", " ") || promoteAdminRole}.`,
+      });
+      setPromoteAdminOpen(false);
+      setPromoteAdminEmail("");
+      setPromoteAdminRole("admin");
+      await fetchAdmins();
+    } catch (err: any) {
+      toast({ title: "Could not add admin", description: err.message, variant: "destructive" });
+    } finally {
+      setPromotingAdmin(false);
     }
   };
 
@@ -591,7 +635,12 @@ const SuperAdminDashboard = () => {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle>Admin Profiles</CardTitle>
-                  <Button variant="outline" size="sm" onClick={fetchAdmins}><RefreshCw className="h-4 w-4" /></Button>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" onClick={() => setPromoteAdminOpen(true)}>
+                      <UserPlus className="h-4 w-4 mr-1" /> Add Admin
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={fetchAdmins} aria-label="Refresh admin profiles"><RefreshCw className="h-4 w-4" /></Button>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   <div className="overflow-x-auto">
@@ -914,6 +963,53 @@ const SuperAdminDashboard = () => {
               <Button onClick={handleSetPassword} disabled={loading || newPassword.length < 8} className="flex-1">Update password</Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add or promote an existing account to an admin role */}
+      <Dialog open={promoteAdminOpen} onOpenChange={(open) => {
+        setPromoteAdminOpen(open);
+        if (!open) {
+          setPromoteAdminEmail("");
+          setPromoteAdminRole("admin");
+        }
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add or promote an admin</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handlePromoteUser} className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Enter the email of an existing account. They must register and verify their account before you can grant admin access.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="promote-admin-email">Account email</Label>
+              <Input
+                id="promote-admin-email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@example.com"
+                value={promoteAdminEmail}
+                onChange={(event) => setPromoteAdminEmail(event.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="promote-admin-role">Admin role</Label>
+              <Select value={promoteAdminRole} onValueChange={(value) => setPromoteAdminRole(value as "admin" | "super_admin")}>
+                <SelectTrigger id="promote-admin-role" aria-label="Admin role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="super_admin">Super Admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" className="w-full" disabled={promotingAdmin || !promoteAdminEmail.trim()}>
+              {promotingAdmin ? "Saving…" : "Grant Admin Access"}
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
