@@ -803,6 +803,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_create_invite_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       admin_create_recharge_code: {
         Args: { p_amount: number }
         Returns: string
