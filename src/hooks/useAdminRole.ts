@@ -22,49 +22,10 @@ interface UseAdminRoleReturn {
   adminProfile: AdminProfile | null;
 }
 
-const ADMIN_ROLE_STORAGE_KEY = 'cryptoflow_admin_role_cache';
-
-// Module-scope cache so multiple components hitting useAdminRole during the
-// same session don't each fire their own admin_profiles query.
 type CacheEntry = { role: AdminRole; profile: AdminProfile | null };
-const roleCache = new Map<string, CacheEntry>();
 const inflight = new Map<string, Promise<CacheEntry>>();
 
-function readStoredRole(userId: string): CacheEntry | null {
-  try {
-    const stored = sessionStorage.getItem(ADMIN_ROLE_STORAGE_KEY);
-    if (!stored) return null;
-
-    const parsed = JSON.parse(stored) as { userId?: string; entry?: CacheEntry };
-    if (parsed.userId !== userId || !parsed.entry || parsed.entry.role === 'user') {
-      sessionStorage.removeItem(ADMIN_ROLE_STORAGE_KEY);
-      return null;
-    }
-
-    return parsed.entry;
-  } catch {
-    return null;
-  }
-}
-
-function storeRole(userId: string, entry: CacheEntry) {
-  if (entry.role === 'user') {
-    roleCache.delete(userId);
-    sessionStorage.removeItem(ADMIN_ROLE_STORAGE_KEY);
-    return;
-  }
-
-  roleCache.set(userId, entry);
-  sessionStorage.setItem(ADMIN_ROLE_STORAGE_KEY, JSON.stringify({ userId, entry }));
-}
-
 async function loadRole(userId: string): Promise<CacheEntry> {
-  if (roleCache.has(userId)) return roleCache.get(userId)!;
-  const storedEntry = readStoredRole(userId);
-  if (storedEntry) {
-    roleCache.set(userId, storedEntry);
-    return storedEntry;
-  }
   if (inflight.has(userId)) return inflight.get(userId)!;
 
   const promise = (async () => {
@@ -80,7 +41,6 @@ async function loadRole(userId: string): Promise<CacheEntry> {
     const entry: CacheEntry = data
       ? { role: data.role === 'super_admin' ? 'super_admin' : 'admin', profile: data as AdminProfile }
       : { role: 'user', profile: null };
-    if (data) storeRole(userId, entry);
     return entry;
   })().finally(() => inflight.delete(userId));
 
@@ -90,50 +50,43 @@ async function loadRole(userId: string): Promise<CacheEntry> {
 
 export const useAdminRole = (): UseAdminRoleReturn => {
   const { user } = useAuth();
-  const cached = user ? roleCache.get(user.id) ?? readStoredRole(user.id) ?? undefined : undefined;
-  const [role, setRole] = useState<AdminRole>(cached?.role ?? 'user');
-  const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(cached?.profile ?? null);
-  const [loading, setLoading] = useState(!cached && !!user);
+  const userId = user?.id ?? null;
+  const [state, setState] = useState<{
+    userId: string | null;
+    role: AdminRole;
+    adminProfile: AdminProfile | null;
+    loading: boolean;
+  }>({ userId: null, role: 'user', adminProfile: null, loading: !!userId });
 
   useEffect(() => {
-    if (!user) {
-      setRole('user');
-      setAdminProfile(null);
-      setLoading(false);
-      return;
-    }
-
-    const cachedEntry = roleCache.get(user.id);
-    if (cachedEntry) {
-      setRole(cachedEntry.role);
-      setAdminProfile(cachedEntry.profile);
-      setLoading(false);
+    if (!userId) {
+      setState({ userId: null, role: 'user', adminProfile: null, loading: false });
       return;
     }
 
     let cancelled = false;
-    setLoading(true);
-    loadRole(user.id)
+    setState({ userId, role: 'user', adminProfile: null, loading: true });
+    loadRole(userId)
       .then(({ role, profile }) => {
         if (cancelled) return;
-        setRole(role);
-        setAdminProfile(profile);
+        setState({ userId, role, adminProfile: profile, loading: false });
       })
       .catch((err) => {
         console.error('Error checking admin role:', err);
         if (!cancelled) {
-          setRole('user');
-          setAdminProfile(null);
+          setState({ userId, role: 'user', adminProfile: null, loading: false });
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [userId]);
 
-  return { role, loading, adminProfile };
+  const stateMatchesUser = state.userId === userId;
+  return {
+    role: stateMatchesUser ? state.role : 'user',
+    loading: userId ? !stateMatchesUser || state.loading : false,
+    adminProfile: stateMatchesUser ? state.adminProfile : null,
+  };
 };

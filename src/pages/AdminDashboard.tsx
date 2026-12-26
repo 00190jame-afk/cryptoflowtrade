@@ -203,7 +203,7 @@ const AdminDashboard = () => {
   const handleGenerateInviteCode = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc("generate_invite_code");
+      const { data, error } = await supabase.rpc("admin_create_invite_code");
       if (error) throw error;
       toast({ title: "Invite code generated", description: data });
       fetchInviteCodes();

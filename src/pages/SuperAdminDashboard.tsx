@@ -45,7 +45,6 @@ const SuperAdminDashboard = () => {
   const [inviteCodes, setInviteCodes] = useState<any[]>([]);
   const [rechargeCodes, setRechargeCodes] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
-  const [adminInviteCodes, setAdminInviteCodes] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [promoteAdminOpen, setPromoteAdminOpen] = useState(false);
   const [promoteAdminEmail, setPromoteAdminEmail] = useState("");
@@ -72,18 +71,60 @@ const SuperAdminDashboard = () => {
     const to = from + USERS_PAGE_SIZE - 1;
     const { data: profiles, count } = await supabase
       .from("profiles")
-      .select("user_id, email, full_name, created_at", { count: "exact" })
+      .select("user_id, email, full_name, created_at, registered_with_invite_code_id", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(from, to);
     setUsersTotal(count ?? 0);
     const ids = (profiles || []).map((p) => p.user_id);
-    const { data: balances } = ids.length
-      ? await supabase.from("user_balances").select("user_id, balance, frozen, on_hold").in("user_id", ids)
-      : { data: [] as any[] };
-    const balMap = new Map((balances || []).map((b) => [b.user_id, b]));
+    const registeredCodeIds = (profiles || [])
+      .map((profile) => profile.registered_with_invite_code_id)
+      .filter((id): id is string => !!id);
+    const [balancesResult, registeredCodesResult, legacyCodesResult] = await Promise.all([
+      ids.length
+        ? supabase.from("user_balances").select("user_id, balance, frozen, on_hold").in("user_id", ids)
+        : Promise.resolve({ data: [], error: null }),
+      registeredCodeIds.length
+        ? supabase.from("invite_codes").select("id, code, created_by, used_by, admin_name").in("id", registeredCodeIds)
+        : Promise.resolve({ data: [], error: null }),
+      ids.length
+        ? supabase.from("invite_codes").select("id, code, created_by, used_by, admin_name").in("used_by", ids)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    const queryError = balancesResult.error || registeredCodesResult.error || legacyCodesResult.error;
+    if (queryError) throw queryError;
+
+    const balMap = new Map((balancesResult.data || []).map((balance) => [balance.user_id, balance]));
+    const inviteById = new Map((registeredCodesResult.data || []).map((invite) => [invite.id, invite]));
+    const inviteByUser = new Map<string, any>();
+    (profiles || []).forEach((profile) => {
+      const registeredCode = profile.registered_with_invite_code_id
+        ? inviteById.get(profile.registered_with_invite_code_id)
+        : undefined;
+      if (registeredCode) inviteByUser.set(profile.user_id, registeredCode);
+    });
+    (legacyCodesResult.data || []).forEach((invite) => {
+      if (invite.used_by && !inviteByUser.has(invite.used_by)) inviteByUser.set(invite.used_by, invite);
+    });
+
+    const ownerIds = [...new Set([...inviteByUser.values()].map((invite: any) => invite.created_by).filter(Boolean))];
+    const { data: owners, error: ownersError } = ownerIds.length
+      ? await supabase.from("admin_profiles").select("user_id, full_name, email").in("user_id", ownerIds)
+      : { data: [], error: null };
+    if (ownersError) throw ownersError;
+    const ownerById = new Map((owners || []).map((owner) => [owner.user_id, owner]));
+
     const combined = (profiles || []).map((p) => {
       const bal: any = balMap.get(p.user_id);
-      return { ...p, balance: bal?.balance ?? 0, frozen: bal?.frozen ?? 0, on_hold: bal?.on_hold ?? 0 };
+      const invite: any = inviteByUser.get(p.user_id);
+      const owner: any = invite?.created_by ? ownerById.get(invite.created_by) : null;
+      return {
+        ...p,
+        balance: bal?.balance ?? 0,
+        frozen: bal?.frozen ?? 0,
+        on_hold: bal?.on_hold ?? 0,
+        admin_name: owner?.full_name || invite?.admin_name || owner?.email || null,
+        invite_code: invite?.code || null,
+      };
     });
     setAllUsers(combined);
   }, [usersPage]);
@@ -154,15 +195,6 @@ const SuperAdminDashboard = () => {
     setWithdrawals(data || []);
   }, []);
 
-  const fetchAdminInviteCodes = useCallback(async () => {
-    const { data } = await supabase
-      .from("admin_invite_codes")
-      .select("id, code, role, is_active, used_by, used_at, created_at, expires_at")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    setAdminInviteCodes(data || []);
-  }, []);
-
   useEffect(() => {
     // Overview stats via a single RPC (no full-table downloads)
     fetchOverviewStats();
@@ -180,7 +212,6 @@ const SuperAdminDashboard = () => {
       fetchWithdrawals();
     } else if (activeTab === "admins") {
       fetchAdmins();
-      fetchAdminInviteCodes();
     } else if (activeTab === "rules") {
       fetchTradeRules();
     } else if (activeTab === "invite") {
@@ -188,7 +219,7 @@ const SuperAdminDashboard = () => {
     } else if (activeTab === "recharge") {
       fetchRechargeCodes();
     }
-  }, [activeTab, fetchOverviewStats, fetchAllUsers, fetchAllTrades, fetchWithdrawals, fetchAdmins, fetchAdminInviteCodes, fetchTradeRules, fetchInviteCodes, fetchRechargeCodes]);
+  }, [activeTab, fetchOverviewStats, fetchAllUsers, fetchAllTrades, fetchWithdrawals, fetchAdmins, fetchTradeRules, fetchInviteCodes, fetchRechargeCodes]);
 
   const handleUpdateBalance = async () => {
     if (!editingUser) return;
@@ -276,25 +307,6 @@ const SuperAdminDashboard = () => {
     }
   };
 
-  const handleCreateAdminInvite = async (role: string) => {
-    setLoading(true);
-    try {
-      const code = Math.random().toString(36).substring(2, 10).toUpperCase();
-      await supabase.from("admin_invite_codes").insert({
-        code,
-        role,
-        created_by: user?.id,
-        is_active: true,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      });
-      toast({ title: "Admin invite code created", description: code });
-      fetchAdminInviteCodes();
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
-    }
-    setLoading(false);
-  };
-
   const handleUpdateTradeRule = async () => {
     if (!editingRule) return;
     setLoading(true);
@@ -316,7 +328,7 @@ const SuperAdminDashboard = () => {
   const handleGenerateInviteCode = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc("generate_invite_code");
+      const { data, error } = await supabase.rpc("admin_create_invite_code");
       if (error) throw error;
       toast({ title: "Invite code generated", description: data });
       fetchInviteCodes();
@@ -526,6 +538,8 @@ const SuperAdminDashboard = () => {
                       <TableRow>
                         <TableHead>Email</TableHead>
                         <TableHead>Name</TableHead>
+                        <TableHead>Admin</TableHead>
+                        <TableHead>Invite Code</TableHead>
                         <TableHead>Balance</TableHead>
                         <TableHead>Frozen</TableHead>
                         <TableHead>Password</TableHead>
@@ -538,6 +552,8 @@ const SuperAdminDashboard = () => {
                         <TableRow key={u.user_id}>
                           <TableCell className="font-mono text-xs">{u.email || "N/A"}</TableCell>
                           <TableCell>{u.full_name || "—"}</TableCell>
+                          <TableCell>{u.admin_name || "—"}</TableCell>
+                          <TableCell className="font-mono text-xs">{u.invite_code || "—"}</TableCell>
                           <TableCell>${(u.balance ?? 0).toFixed(2)}</TableCell>
                           <TableCell>${(u.frozen ?? 0).toFixed(2)}</TableCell>
                           <TableCell className="space-x-1 whitespace-nowrap">
@@ -561,7 +577,7 @@ const SuperAdminDashboard = () => {
                         </TableRow>
                       ))}
                       {allUsers.length === 0 && (
-                        <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No users</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-8">No users</TableCell></TableRow>
                       )}
                     </TableBody>
                   </Table>
@@ -689,50 +705,6 @@ const SuperAdminDashboard = () => {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <CardTitle>Admin Invite Codes</CardTitle>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => handleCreateAdminInvite("admin")} disabled={loading}>
-                      <Plus className="h-4 w-4 mr-1" /> Admin Code
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => handleCreateAdminInvite("super_admin")} disabled={loading}>
-                      <Plus className="h-4 w-4 mr-1" /> Super Admin Code
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Code</TableHead>
-                          <TableHead>Role</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Expires</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {adminInviteCodes.map((c) => (
-                          <TableRow key={c.id}>
-                            <TableCell className="font-mono font-bold">{c.code}</TableCell>
-                            <TableCell><Badge>{c.role}</Badge></TableCell>
-                            <TableCell>
-                              <Badge variant={c.is_active && !c.used_by ? "default" : "secondary"}>
-                                {c.used_by ? "Used" : c.is_active ? "Active" : "Expired"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-xs">{c.expires_at ? new Date(c.expires_at).toLocaleDateString() : "—"}</TableCell>
-                          </TableRow>
-                        ))}
-                        {adminInviteCodes.length === 0 && (
-                          <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">No admin invite codes</TableCell></TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
             </div>
           </TabsContent>
 
