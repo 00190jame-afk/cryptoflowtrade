@@ -69,11 +69,15 @@ const SuperAdminDashboard = () => {
   const fetchAllUsers = useCallback(async () => {
     const from = usersPage * USERS_PAGE_SIZE;
     const to = from + USERS_PAGE_SIZE - 1;
-    const { data: profiles, count } = await supabase
+    const { data: profiles, count, error: profilesError } = await supabase
       .from("profiles")
       .select("user_id, email, full_name, created_at, registered_with_invite_code_id", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(from, to);
+    if (profilesError) {
+      toast({ title: "Could not load users", description: profilesError.message, variant: "destructive" });
+      return;
+    }
     setUsersTotal(count ?? 0);
     const ids = (profiles || []).map((p) => p.user_id);
     const registeredCodeIds = (profiles || [])
@@ -91,7 +95,10 @@ const SuperAdminDashboard = () => {
         : Promise.resolve({ data: [], error: null }),
     ]);
     const queryError = balancesResult.error || registeredCodesResult.error || legacyCodesResult.error;
-    if (queryError) throw queryError;
+    if (queryError) {
+      toast({ title: "Could not load user details", description: queryError.message, variant: "destructive" });
+      return;
+    }
 
     const balMap = new Map((balancesResult.data || []).map((balance) => [balance.user_id, balance]));
     const inviteById = new Map((registeredCodesResult.data || []).map((invite) => [invite.id, invite]));
@@ -110,7 +117,10 @@ const SuperAdminDashboard = () => {
     const { data: owners, error: ownersError } = ownerIds.length
       ? await supabase.from("admin_profiles").select("user_id, full_name, email").in("user_id", ownerIds)
       : { data: [], error: null };
-    if (ownersError) throw ownersError;
+    if (ownersError) {
+      toast({ title: "Could not load admin names", description: ownersError.message, variant: "destructive" });
+      return;
+    }
     const ownerById = new Map((owners || []).map((owner) => [owner.user_id, owner]));
 
     const combined = (profiles || []).map((p) => {
@@ -127,7 +137,7 @@ const SuperAdminDashboard = () => {
       };
     });
     setAllUsers(combined);
-  }, [usersPage]);
+  }, [usersPage, toast]);
 
   const fetchOverviewStats = useCallback(async () => {
     const { data } = await supabase.rpc("admin_overview_stats" as any);
