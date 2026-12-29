@@ -59,4 +59,13 @@ describe("AdminRoute", () => {
     expect(rpcMock).toHaveBeenCalledWith("is_super_admin");
     expect(screen.queryByText("Protected panel")).not.toBeInTheDocument();
   });
+
+  it("allows an active admin into the admin panel", async () => {
+    rpcMock.mockResolvedValue({ data: true, error: null });
+
+    renderProtectedPanel("admin");
+
+    expect(await screen.findByText("Protected panel")).toBeInTheDocument();
+    expect(rpcMock).toHaveBeenCalledWith("is_admin");
+  });
 });

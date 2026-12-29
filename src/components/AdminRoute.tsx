@@ -12,18 +12,21 @@ interface AdminRouteProps {
 
 export const AdminRoute = ({ children, requiredRole }: AdminRouteProps) => {
   const { user, loading: authLoading } = useAuth();
-  const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
+  const [accessCheck, setAccessCheck] = useState<{ userId: string | null; allowed: boolean | null }>({
+    userId: null,
+    allowed: null,
+  });
 
   useEffect(() => {
     if (authLoading) return;
 
     if (!user) {
-      setAccessAllowed(false);
+      setAccessCheck({ userId: null, allowed: false });
       return;
     }
 
     let cancelled = false;
-    setAccessAllowed(null);
+    setAccessCheck({ userId: user.id, allowed: null });
 
     void (async () => {
       try {
@@ -31,9 +34,9 @@ export const AdminRoute = ({ children, requiredRole }: AdminRouteProps) => {
           ? await supabase.rpc('is_super_admin')
           : await supabase.rpc('is_admin');
         if (cancelled) return;
-        setAccessAllowed(!error && data === true);
+        setAccessCheck({ userId: user.id, allowed: !error && data === true });
       } catch {
-        if (!cancelled) setAccessAllowed(false);
+        if (!cancelled) setAccessCheck({ userId: user.id, allowed: false });
       }
     })();
 
@@ -42,7 +45,7 @@ export const AdminRoute = ({ children, requiredRole }: AdminRouteProps) => {
     };
   }, [authLoading, requiredRole, user?.id]);
 
-  if (authLoading || accessAllowed === null) {
+  if (authLoading || (user && (accessCheck.userId !== user.id || accessCheck.allowed === null))) {
     return <PageLoader />;
   }
 
@@ -50,7 +53,7 @@ export const AdminRoute = ({ children, requiredRole }: AdminRouteProps) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (!accessAllowed) {
+  if (!accessCheck.allowed) {
     return <Navigate to="/" replace />;
   }
 
