@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { Wallet, CreditCard, Lock, ArrowUpRight, ArrowDownLeft, AlertCircle, Clock, Upload, ArrowLeft } from "lucide-react";
+import { Wallet, CreditCard, Lock, ArrowUpRight, ArrowDownLeft, ArrowRight, AlertCircle, Clock, Upload, ArrowLeft } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Header from "@/components/Header";
 import { Link } from "react-router-dom";
@@ -518,6 +518,30 @@ const Assets = () => {
               
             </CardContent>
           </Card>
+        </div>
+
+        {/* Quick Deposit shortcuts */}
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
+          <Link to="/deposit/channels" className="group block">
+            <Card className="glass-card h-full border-primary/20 p-4 transition-all hover:border-primary/50 hover:bg-accent/30">
+              <div className="flex items-center gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Wallet className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold">Quick Deposit</h2>
+                  <p className="text-sm text-muted-foreground">Deposit crypto using a supported wallet and network</p>
+                </div>
+                <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-primary" />
+              </div>
+            </Card>
+          </Link>
+          <Button variant="outline" asChild className="h-full min-h-20 justify-start sm:justify-center">
+            <Link to="/deposit/history" className="flex items-center gap-2">
+              <Clock className="h-4 w-4" />
+              Deposit History
+            </Link>
+          </Button>
         </div>
 
         <Separator />
