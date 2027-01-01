@@ -4,7 +4,7 @@ import { useAdminRole } from "@/hooks/useAdminRole";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { WalletManagerTab } from "@/components/deposit/WalletManagerTab";
 import { DepositRequestsTab } from "@/components/deposit/DepositRequestsTab";
+import { getInviteCodeBadgeVariant, getInviteCodeStatus } from "@/lib/invite-code-status";
 
 interface UserWithBalance {
   user_id: string;
@@ -438,7 +439,10 @@ const AdminDashboard = () => {
           <TabsContent value="invite">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>Invite Codes</CardTitle>
+                <div>
+                  <CardTitle>Invite Codes</CardTitle>
+                  <CardDescription>Each new code allows one sign-up and expires in 24 hours.</CardDescription>
+                </div>
                 <Button size="sm" onClick={handleGenerateInviteCode} disabled={loading}>
                   <Plus className="h-4 w-4 mr-1" /> Generate
                 </Button>
@@ -452,6 +456,7 @@ const AdminDashboard = () => {
                         <TableHead>Status</TableHead>
                         <TableHead>Uses</TableHead>
                         <TableHead>Created</TableHead>
+                        <TableHead>Expires</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -459,16 +464,18 @@ const AdminDashboard = () => {
                         <TableRow key={c.id}>
                           <TableCell className="font-mono font-bold">{c.code}</TableCell>
                           <TableCell>
-                            <Badge variant={c.is_active ? "default" : "secondary"}>
-                              {c.is_active ? "Active" : "Used"}
-                            </Badge>
+                            {(() => {
+                              const status = getInviteCodeStatus(c);
+                              return <Badge variant={getInviteCodeBadgeVariant(status)}>{status}</Badge>;
+                            })()}
                           </TableCell>
                           <TableCell>{c.current_uses || 0}/{c.max_uses || "∞"}</TableCell>
                           <TableCell className="text-xs">{new Date(c.created_at).toLocaleDateString()}</TableCell>
+                          <TableCell className="text-xs">{c.expires_at ? new Date(c.expires_at).toLocaleString() : "No expiry"}</TableCell>
                         </TableRow>
                       ))}
                       {inviteCodes.length === 0 && (
-                        <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">No invite codes</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No invite codes</TableCell></TableRow>
                       )}
                     </TableBody>
                   </Table>
